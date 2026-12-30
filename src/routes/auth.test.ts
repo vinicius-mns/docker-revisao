@@ -63,9 +63,9 @@ describe('authenticated data routes', () => {
       tokenHash: hashToken(token),
       expiresAt: new Date(Date.now() + 60_000),
     })
-    await CardModel.insertMany([
-      { id: 'owned-card', ownerId, date: new Date(), timestamp: 2, content: 'Meu card', tags: [] },
-      { id: 'other-card', ownerId: 'another-user', date: new Date(), timestamp: 1, content: 'Outro', tags: [] },
+    const [ownedCard] = await CardModel.insertMany([
+      { ownerId, date: new Date(), timestamp: 2, content: 'Meu card', tags: [] },
+      { ownerId: 'another-user', date: new Date(), timestamp: 1, content: 'Outro', tags: [] },
     ])
 
     const response = await request(app)
@@ -73,7 +73,7 @@ describe('authenticated data routes', () => {
       .set('Authorization', `Bearer ${token}`)
 
     expect(response.status).toBe(200)
-    expect(response.body.data.cards.map((card: { id: string }) => card.id)).toEqual(['owned-card'])
+    expect(response.body.data.cards.map((card: { id: string }) => card.id)).toEqual([String(ownedCard._id)])
   })
 
   it('does not allow attaching another user tag to a card', async () => {
@@ -89,8 +89,7 @@ describe('authenticated data routes', () => {
       tokenHash: hashToken(token),
       expiresAt: new Date(Date.now() + 60_000),
     })
-    await TagModel.create({
-      id: 'private-tag',
+    const privateTag = await TagModel.create({
       ownerId: 'another-user',
       content: 'Privada',
       timestamp: Date.now(),
@@ -99,9 +98,23 @@ describe('authenticated data routes', () => {
     const response = await request(app)
       .post('/cards')
       .set('Authorization', `Bearer ${token}`)
-      .send([{ date: new Date().toISOString(), content: 'Novo card', tags: ['private-tag'] }])
+      .send([{ date: new Date().toISOString(), content: 'Novo card', tags: [String(privateTag._id)] }])
 
     expect(response.status).toBe(400)
+  })
+
+  it('rejects malformed JSON and passwords shorter than 12 characters', async () => {
+    const malformed = await request(app)
+      .post('/users/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email":')
+
+    const shortPassword = await request(app)
+      .post('/users/register')
+      .send({ email: 'short@example.com', password: 'curta' })
+
+    expect(malformed.status).toBe(400)
+    expect(shortPassword.status).toBe(400)
   })
 
   it('registers, verifies, logs in, and resets passwords only for existing accounts', async () => {

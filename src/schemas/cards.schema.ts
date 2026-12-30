@@ -19,14 +19,18 @@ export const updateCardsBody = z
   .min(1)
   .max(500)
 
-export const deleteCardsBody = z.object({ ids: z.array(objectIdSchema).min(1) })
+export const deleteCardsBody = z.object({ ids: z.array(objectIdSchema).min(1).max(500) })
 
-export const removeTagsBody = z.object({ tagIds: z.array(objectIdSchema).min(1) })
+export const removeTagsBody = z.object({ tagIds: z.array(objectIdSchema).min(1).max(500) })
+
+export const cardIdParams = z.object({ id: objectIdSchema })
+
+export const cardTagIdParams = z.object({ tagId: objectIdSchema })
 
 const csv = z
   .string()
   .transform((value) => value.split(',').map((item) => item.trim()).filter(Boolean))
-  .pipe(z.array(objectIdSchema))
+  .pipe(z.array(objectIdSchema).max(500))
   .optional()
 
 export const readCardsQuery = z.object({

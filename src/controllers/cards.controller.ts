@@ -18,7 +18,7 @@ export const cardsController = {
   },
 
   async readById(req: Request, res: Response) {
-    const id = String(req.params.id)
+    const { id } = schemas.cardIdParams.parse(req.params)
     const data = await cardsRepository.readById(userId(req), id)
 
     if (!data) {
@@ -45,7 +45,7 @@ export const cardsController = {
   },
 
   async deleteByTag(req: Request, res: Response) {
-    const tagId = String(req.params.tagId)
+    const { tagId } = schemas.cardTagIdParams.parse(req.params)
     const data = await cardsRepository.deleteByTag(userId(req), tagId)
     res.json({ data, message: 'Cards deletados com sucesso' })
   },

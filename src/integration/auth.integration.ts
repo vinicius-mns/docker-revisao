@@ -49,7 +49,7 @@ const assertSafeIntegrationConfig = () => {
     throw new Error('MONGODB_TEST_URI precisa ser uma URI MongoDB válida.')
   }
 
-  if (!/[-_.]test$/i.test(databaseName)) {
+  if (!/_test$/i.test(databaseName)) {
     throw new Error('MONGODB_TEST_URI deve apontar para um banco exclusivo com nome terminado em _test.')
   }
 

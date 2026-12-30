@@ -15,6 +15,11 @@ export const notFound: RequestHandler = (_req, res) => {
 }
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({ message: 'JSON inválido' })
+    return
+  }
+
   if (err instanceof ZodError) {
     res.status(400).json({ message: 'Dados inválidos', issues: err.issues })
     return

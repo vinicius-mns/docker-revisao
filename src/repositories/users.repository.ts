@@ -171,9 +171,15 @@ export const usersRepository = {
     }
 
     const userId = String(user._id)
+    const legacyFilter = {
+      $or: [
+        { ownerId: { $exists: false } },
+        { ownerId: null },
+      ],
+    }
     const [cards, tags] = await Promise.all([
-      CardModel.updateMany({ ownerId: { $exists: false } }, { $set: { ownerId: userId } }),
-      TagModel.updateMany({ ownerId: { $exists: false } }, { $set: { ownerId: userId } }),
+      CardModel.updateMany(legacyFilter, { $set: { ownerId: userId } }),
+      TagModel.updateMany(legacyFilter, { $set: { ownerId: userId } }),
     ])
 
     return { cards: cards.modifiedCount, tags: tags.modifiedCount }

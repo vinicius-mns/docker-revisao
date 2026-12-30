@@ -1,6 +1,7 @@
 import { CardModel } from '../models/card.model.ts'
 import { TagModel } from '../models/tag.model.ts'
 import type { ReadTagsQuery } from '../schemas/tags.schema.ts'
+import { HttpError } from '../middlewares/error.ts'
 
 const PAGE_SIZE = 5000
 
@@ -10,6 +11,18 @@ const toTag = <T extends { _id: { toString(): string } }>({ _id, ...tag }: T) =>
   id: _id.toString(),
   ...tag,
 })
+
+const ensureTagsBelongToUser = async (ownerId: string, tagIds: string[]) => {
+  const uniqueTagIds = [...new Set(tagIds)]
+  if (!uniqueTagIds.length) {
+    return
+  }
+
+  const count = await TagModel.countDocuments({ ownerId, _id: { $in: uniqueTagIds } })
+  if (count !== uniqueTagIds.length) {
+    throw new HttpError(404, 'Uma ou mais tags não existem para este usuário')
+  }
+}
 
 export const tagsRepository = {
   async create(ownerId: string, tags: { emoji: string; content: string; type: 'include' | 'exclude' | 'none' }[]) {
@@ -42,19 +55,22 @@ export const tagsRepository = {
 
     const docs = await TagModel.find(filter)
       .sort({ timestamp: -1 })
-      .limit(PAGE_SIZE)
+      .limit(PAGE_SIZE + 1)
       .lean()
 
-    const tags = docs.map(toTag)
+    const hasNext = docs.length > PAGE_SIZE
+    const tags = docs.slice(0, PAGE_SIZE).map(toTag)
 
     return {
       tags,
-      nextCursor: tags.at(-1)?.timestamp ?? null,
-      hasNext: tags.length === PAGE_SIZE,
+      nextCursor: hasNext ? (tags.at(-1)?.timestamp ?? null) : null,
+      hasNext,
     }
   },
 
   async update(ownerId: string, tags: { id: string; emoji: string; content: string; type: 'include' | 'exclude' | 'none' }[]) {
+    await ensureTagsBelongToUser(ownerId, tags.map((tag) => tag.id))
+
     const operations = tags.map(({ id, ...changes }) => ({
       updateOne: {
         filter: { ownerId, _id: id },
@@ -67,20 +83,34 @@ export const tagsRepository = {
 
   async deleteByIds(ownerId: string, ids: string[]) {
     const result = await TagModel.deleteMany({ ownerId, _id: { $in: ids } })
+    await CardModel.updateMany(
+      { ownerId, tags: { $in: ids } },
+      { $pull: { tags: { $in: ids } } },
+    )
     return result.deletedCount ?? 0
   },
 
   async deleteUnused(ownerId: string) {
+    const unusedTags = await TagModel.find({ ownerId, count: 0 }).select('_id').lean()
+    const ids = unusedTags.map((tag) => String(tag._id))
     const result = await TagModel.deleteMany({ ownerId, count: 0 })
+    if (ids.length) {
+      await CardModel.updateMany(
+        { ownerId, tags: { $in: ids } },
+        { $pull: { tags: { $in: ids } } },
+      )
+    }
     return result.deletedCount ?? 0
   },
 
   async changeType(ownerId: string, ids: string[], type: 'include' | 'exclude' | 'none') {
+    await ensureTagsBelongToUser(ownerId, ids)
     const result = await TagModel.updateMany({ ownerId, _id: { $in: ids } }, { $set: { type } })
     return result.modifiedCount ?? 0
   },
 
   async setType(ownerId: string, entries: { ids: string[]; type: 'include' | 'exclude' | 'none' }[]) {
+    await ensureTagsBelongToUser(ownerId, entries.flatMap((entry) => entry.ids))
     const operations = entries.map(({ ids, type }) => ({
       updateMany: {
         filter: { ownerId, _id: { $in: ids } },
@@ -93,6 +123,7 @@ export const tagsRepository = {
   },
 
   async increment(ownerId: string, ids: string[], by = 1) {
+    await ensureTagsBelongToUser(ownerId, ids)
     const result = await TagModel.updateMany(
       { ownerId, _id: { $in: ids } },
       [{ $set: { count: { $max: [0, { $add: ['$count', by] }] } } }],
@@ -102,6 +133,7 @@ export const tagsRepository = {
   },
 
   async decrement(ownerId: string, decrements: Record<string, number>) {
+    await ensureTagsBelongToUser(ownerId, Object.keys(decrements))
     const operations = Object.entries(decrements).map(([id, value]) => ({
       updateOne: {
         filter: { ownerId, _id: id },

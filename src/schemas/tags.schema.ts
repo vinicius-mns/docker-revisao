@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { objectIdSchema } from './object-id.schema.ts'
 
 const tagType = z.enum(['include', 'exclude', 'none'])
-const tagIds = z.array(objectIdSchema).min(1)
+const tagIds = z.array(objectIdSchema).min(1).max(500)
 
 const tagInput = z.object({
   emoji: z.string().default(''),
@@ -39,11 +39,11 @@ export const setTypeBody = z.array(z.object({
 
 export const incrementCountBody = z.object({
   ids: tagIds,
-  by: z.coerce.number().int().default(1),
+  by: z.coerce.number().int().min(1).default(1),
 })
 
 export const decrementCountBody = z.object({
-  decrements: z.record(objectIdSchema, z.coerce.number().int()).refine((value) => Object.keys(value).length > 0),
+  decrements: z.record(objectIdSchema, z.coerce.number().int().min(1)).refine((value) => Object.keys(value).length > 0),
 })
 
 export const readTagsQuery = z.object({

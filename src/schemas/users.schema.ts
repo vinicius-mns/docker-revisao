@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 const token = z.string().min(32).max(256)
 const email = z.string().trim().email().max(254)
-const newPassword = z.string().min(6).max(128)
+const newPassword = z.string().min(12).max(128)
 const currentPassword = z.string().min(1).max(128)
 
 export const registerBody = z.object({

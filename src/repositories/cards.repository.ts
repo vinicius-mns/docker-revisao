@@ -24,6 +24,14 @@ const ensureTagsBelongToUser = async (ownerId: string, tagIds: string[]) => {
   }
 }
 
+const ensureCardsBelongToUser = async (ownerId: string, cardIds: string[]) => {
+  const uniqueCardIds = [...new Set(cardIds)]
+  const count = await CardModel.countDocuments({ ownerId, _id: { $in: uniqueCardIds } })
+  if (count !== uniqueCardIds.length) {
+    throw new HttpError(404, 'Um ou mais cards não existem para este usuário')
+  }
+}
+
 export const cardsRepository = {
   async create(ownerId: string, cards: { date: Date; content: string; tags: string[] }[]) {
     await ensureTagsBelongToUser(ownerId, cards.flatMap((card) => card.tags))
@@ -69,19 +77,21 @@ export const cardsRepository = {
 
     const docs = await CardModel.find(filter)
       .sort({ timestamp: -1 })
-      .limit(PAGE_SIZE)
+      .limit(PAGE_SIZE + 1)
       .lean()
 
-    const cards = docs.map(toCard)
+    const hasNext = docs.length > PAGE_SIZE
+    const cards = docs.slice(0, PAGE_SIZE).map(toCard)
 
     return {
       cards,
-      nextCursor: cards.at(-1)?.timestamp ?? null,
-      hasNext: cards.length === PAGE_SIZE,
+      nextCursor: hasNext ? (cards.at(-1)?.timestamp ?? null) : null,
+      hasNext,
     }
   },
 
   async update(ownerId: string, cards: { id: string; date: Date; content: string; tags: string[] }[]) {
+    await ensureCardsBelongToUser(ownerId, cards.map((card) => card.id))
     await ensureTagsBelongToUser(ownerId, cards.flatMap((card) => card.tags))
     const now = Date.now()
 
@@ -112,6 +122,7 @@ export const cardsRepository = {
   },
 
   async removeTags(ownerId: string, tagIds: string[]) {
+    await ensureTagsBelongToUser(ownerId, tagIds)
     const counts = await Promise.all(tagIds.map((id) => CardModel.countDocuments({ ownerId, tags: id })))
 
     await CardModel.updateMany({ ownerId, tags: { $in: tagIds } }, { $pull: { tags: { $in: tagIds } } })
